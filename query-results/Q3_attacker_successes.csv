@@ -1,0 +1,3 @@
+﻿"TimeGenerated","UserPrincipalName","IPAddress","ISP","Country","AppDisplayName","ClientAppUsed","AuthenticationRequirement","ConditionalAccessStatus","RiskLevelDuringSignIn","UserAgent"
+"10/17/2026, 9:52:23 PM","r.mehta@kaizenworks.co","203.0.113.21","M247 Europe","Netherlands","Office 365 Exchange Online","IMAP4","singleFactorAuthentication","notApplied","high","python-requests/2.31.0"
+"10/17/2026, 9:56:31 PM","r.mehta@kaizenworks.co","203.0.113.21","M247 Europe","Netherlands","Microsoft 365 Portal","Browser","multiFactorAuthentication","success","high","Mozilla/5.0 (X11; Linux x86_64; rv:131.0) Firefox/131.0"

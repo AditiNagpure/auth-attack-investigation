@@ -1,0 +1,161 @@
+// =====================================================================
+// Authentication Attack Investigation - KQL queries
+// Dataset: synthetic Entra ID logs (SigninLogs, AADUserRiskEvents, AuditLogs)
+// Run in Azure Data Explorer, database: SecurityLogs
+// =====================================================================
+
+
+// Q1 - Failed sign-ins per user across the 7-day window
+SigninLogs
+| where ResultType != "0"
+| summarize Failures = count(),
+            DistinctIPs = dcount(IPAddress),
+            FirstFailure = min(TimeGenerated),
+            LastFailure = max(TimeGenerated)
+    by UserPrincipalName
+| order by Failures desc
+
+
+// Q2 - Failed sign-ins by source IP and network
+SigninLogs
+| where ResultType != "0"
+| summarize Failures = count(),
+            TargetedUsers = dcount(UserPrincipalName),
+            FirstSeen = min(TimeGenerated),
+            LastSeen = max(TimeGenerated)
+    by IPAddress, AutonomousSystemNumber, ISP, Country
+| order by Failures desc
+
+
+// Q3 - Successful sign-ins from IPs that failed against 3+ accounts
+let AttackerIPs = SigninLogs
+    | where ResultType != "0"
+    | summarize Users = dcount(UserPrincipalName) by IPAddress
+    | where Users >= 3
+    | project IPAddress;
+SigninLogs
+| where ResultType == "0"
+| where IPAddress in (AttackerIPs)
+| project TimeGenerated, UserPrincipalName, IPAddress, ISP, Country,
+          AppDisplayName, ClientAppUsed, AuthenticationRequirement,
+          ConditionalAccessStatus, RiskLevelDuringSignIn, UserAgent
+| order by TimeGenerated asc
+
+
+// Q4 - Victim's sign-in sequence from first attacker success onwards
+SigninLogs
+| where UserPrincipalName == "r.mehta@kaizenworks.co"
+| where TimeGenerated >= datetime(2026-10-17 21:50:00)
+| project TimeGenerated, IPAddress, Country, AppDisplayName, ClientAppUsed,
+          ResultType, ResultDescription, AuthenticationRequirement
+| order by TimeGenerated asc
+
+
+// Q5 - Risk detections and account changes for the victim
+let victim = "r.mehta@kaizenworks.co";
+AADUserRiskEvents
+| where UserPrincipalName == victim
+| project TimeGenerated, Source = "IdentityProtection", Event = RiskEventType,
+          Detail = strcat(RiskLevel, " | ", Location), IP = IpAddress
+| union (
+    AuditLogs
+    | where InitiatedBy == victim
+    | project TimeGenerated, Source = "AuditLogs", Event = OperationName,
+              Detail = TargetResource, IP = InitiatedByIP
+)
+| order by TimeGenerated asc
+
+
+// Q6 - Attack metrics summary (source of every number in the report)
+// v2: AttackerIPs = failed against 3+ accounts OR 10+ failures
+// v1 used ">= 3 accounts" only and missed 198.51.100.199 (21 attempts, 2 accounts)
+let victim = "r.mehta@kaizenworks.co";
+let AttackerIPs = SigninLogs
+    | where ResultType != "0"
+    | summarize Users = dcount(UserPrincipalName), Fails = count() by IPAddress
+    | where Users >= 3 or Fails >= 10
+    | project IPAddress;
+SigninLogs
+| where IPAddress in (AttackerIPs)
+| summarize TotalAttempts   = count(),
+            Failures        = countif(ResultType != "0"),
+            Successes       = countif(ResultType == "0"),
+            VictimFailures  = countif(ResultType != "0" and UserPrincipalName == victim),
+            LockoutEvents   = countif(ResultType == "50053"),
+            MFAChallenges   = countif(ResultType == "50074"),
+            UsersTargeted   = dcount(UserPrincipalName),
+            IPs             = dcount(IPAddress),
+            ASNs            = dcount(AutonomousSystemNumber),
+            Countries       = dcount(Country),
+            AttackStart     = min(TimeGenerated),
+            AttackEnd       = max(TimeGenerated)
+| extend DurationMinutes = datetime_diff('minute', AttackEnd, AttackStart)
+
+
+// Q7 - Unified incident timeline: sign-in phases + risk detections + audit changes
+let victim = "r.mehta@kaizenworks.co";
+let AttackerIPs = SigninLogs
+    | where ResultType != "0"
+    | summarize Users = dcount(UserPrincipalName), Fails = count() by IPAddress
+    | where Users >= 3 or Fails >= 10
+    | project IPAddress;
+let AttackPhases = SigninLogs
+    | where IPAddress in (AttackerIPs)
+    | extend Phase = case(
+        ResultType != "0" and UserPrincipalName != victim, "1. Password spray on other accounts",
+        ResultType in ("50126", "50053"),                  "2. Brute force on victim (IMAP)",
+        ResultType == "0" and ClientAppUsed == "IMAP4",     "3. COMPROMISE: IMAP login, no MFA",
+        ResultType == "50074",                             "4. MFA push challenges sent",
+        ResultType == "0",                                 "5. Portal login, MFA satisfied",
+        "Other")
+    | summarize Start = min(TimeGenerated), End = max(TimeGenerated),
+                Events = count(), IPs = dcount(IPAddress), Accounts = dcount(UserPrincipalName)
+        by Phase
+    | extend Source = "SigninLogs",
+             Detail = strcat(IPs, " IP(s), ", Accounts, " account(s)");
+let Risk = AADUserRiskEvents
+    | where UserPrincipalName == victim
+    | project Start = TimeGenerated, End = TimeGenerated, Source = "IdentityProtection",
+              Phase = strcat("Risk alert: ", RiskEventType), Events = long(1),
+              Detail = strcat(RiskLevel, " | ", Location, " | ", IpAddress);
+let Audit = AuditLogs
+    | where InitiatedBy == victim
+    | project Start = TimeGenerated, End = TimeGenerated, Source = "AuditLogs",
+              Phase = strcat("Persistence: ", OperationName), Events = long(1),
+              Detail = strcat(TargetResource, " | ", InitiatedByIP);
+let UserReturns = SigninLogs
+    | where UserPrincipalName == victim and ResultType == "0"
+    | where IPAddress !in (AttackerIPs) and TimeGenerated > datetime(2026-10-17 22:00)
+    | top 1 by TimeGenerated asc
+    | project Start = TimeGenerated, End = TimeGenerated, Source = "SigninLogs",
+              Phase = "Real user signs in from home", Events = long(1),
+              Detail = strcat(IPAddress, " | ", City);
+union AttackPhases, Risk, Audit, UserReturns
+| project Start, End, DurationMin = datetime_diff('minute', End, Start),
+          Source, Phase, Events, Detail
+| order by Start asc
+
+
+// V1-V3 - Post-containment verification (run after containment; set ContainmentTime)
+// Note: the synthetic dataset ends before containment, so these return 0/empty today.
+let ContainmentTime = datetime(2026-10-18 04:30:00);   // replace with actual time
+let victim = "r.mehta@kaizenworks.co";
+let AttackerIPs = dynamic(["203.0.113.21","203.0.113.22","203.0.113.57",
+    "198.51.100.14","198.51.100.15","198.51.100.88",
+    "198.51.100.140","198.51.100.141","198.51.100.199"]);
+// V1 - any success from attacker IPs after containment (expect 0)
+SigninLogs
+| where TimeGenerated > ContainmentTime
+| where IPAddress in (AttackerIPs) and ResultType == "0"
+| count;
+// V2 - any successful legacy-auth sign-in after containment (expect 0)
+SigninLogs
+| where TimeGenerated > ContainmentTime
+| where ClientAppUsed in ("IMAP4","POP3","Authenticated SMTP","Exchange ActiveSync") and ResultType == "0"
+| count;
+// V3 - remediation actions recorded in audit log (expect security info, consent and password entries)
+AuditLogs
+| where TimeGenerated > ContainmentTime
+| where TargetResource has victim or TargetResource has "Mail Sync Pro"
+| where OperationName has_any ("security info", "permission grant", "password", "Disable account", "service principal")
+| project TimeGenerated, OperationName, InitiatedBy, TargetResource

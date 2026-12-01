@@ -1,0 +1,6 @@
+TimeGenerated,UserPrincipalName,RiskEventType,RiskLevel,RiskState,IpAddress,Location,DetectionTimingType,Source
+2026-10-17T21:34:00Z,r.mehta@kaizenworks.co,passwordSpray,high,atRisk,198.51.100.14,"Frankfurt, DE",offline,IdentityProtection
+2026-10-17T21:52:23Z,r.mehta@kaizenworks.co,unfamiliarFeatures,high,atRisk,203.0.113.21,"Amsterdam, NL",realtime,IdentityProtection
+2026-10-17T21:52:23Z,r.mehta@kaizenworks.co,anonymizedIPAddress,medium,atRisk,203.0.113.21,"Amsterdam, NL",realtime,IdentityProtection
+2026-10-17T22:01:31Z,r.mehta@kaizenworks.co,mfaFraud,high,atRisk,203.0.113.21,"Amsterdam, NL",offline,IdentityProtection
+2026-10-18T03:50:00Z,r.mehta@kaizenworks.co,impossibleTravel,medium,atRisk,192.0.2.10,"Nagpur, IN",offline,IdentityProtection

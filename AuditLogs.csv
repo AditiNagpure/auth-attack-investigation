@@ -1,0 +1,11 @@
+TimeGenerated,OperationName,Category,Result,InitiatedBy,InitiatedByIP,TargetResource
+2026-10-12T06:17:38Z,Update group,UserManagement,success,it.admin@kaizenworks.co,192.0.2.50,m.shah@kaizenworks.co
+2026-10-13T09:03:27Z,Add member to group,UserManagement,success,it.admin@kaizenworks.co,192.0.2.50,t.nair@kaizenworks.co
+2026-10-14T08:43:17Z,Update user,UserManagement,success,it.admin@kaizenworks.co,192.0.2.50,s.deshmukh@kaizenworks.co
+2026-10-15T09:54:01Z,Add member to group,UserManagement,success,it.admin@kaizenworks.co,192.0.2.50,n.rao@kaizenworks.co
+2026-10-16T09:10:46Z,Add member to group,UserManagement,success,it.admin@kaizenworks.co,192.0.2.50,d.gupta@kaizenworks.co
+2026-10-17T09:45:20Z,Update user,UserManagement,success,it.admin@kaizenworks.co,192.0.2.50,p.iyer@kaizenworks.co
+2026-10-17T21:59:31Z,User registered security info,UserManagement,success,r.mehta@kaizenworks.co,203.0.113.21,r.mehta@kaizenworks.co (Authenticator app: 'Pixel 7')
+2026-10-17T22:02:31Z,Consent to application,ApplicationManagement,success,r.mehta@kaizenworks.co,203.0.113.21,"Mail Sync Pro (Mail.Read, Mail.Send, offline_access)"
+2026-10-17T22:05:31Z,Update user,UserManagement,success,r.mehta@kaizenworks.co,203.0.113.21,r.mehta@kaizenworks.co (MobilePhone changed)
+2026-10-18T08:24:35Z,Add member to group,UserManagement,success,it.admin@kaizenworks.co,192.0.2.50,d.gupta@kaizenworks.co
